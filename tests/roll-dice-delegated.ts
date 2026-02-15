@@ -1,20 +1,23 @@
 import * as anchor from "@coral-xyz/anchor";
-import { Program } from "@coral-xyz/anchor";
+import {Program} from "@coral-xyz/anchor";
 import { LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { RandomDiceDelegated } from "../target/types/random_dice_delegated";
 
-describe("roll-dice-delegated (Obstacle Runner)", () => {
+describe("roll-dice-delegated", () => {
+  // Configure the client to use the local cluster.
   const provider = anchor.AnchorProvider.env();
   anchor.setProvider(provider);
 
   const program = anchor.workspace.RandomDiceDelegated as Program<RandomDiceDelegated>;
 
   const providerEphemeralRollup = new anchor.AnchorProvider(
-    new anchor.web3.Connection(
-      process.env.PROVIDER_ENDPOINT || "https://devnet.magicblock.app/",
-      { wsEndpoint: process.env.WS_ENDPOINT || "wss://devnet.magicblock.app/" }
-    ),
-    anchor.Wallet.local()
+      new anchor.web3.Connection(
+          process.env.PROVIDER_ENDPOINT || "https://devnet.magicblock.app/",
+          {
+            wsEndpoint: process.env.WS_ENDPOINT || "wss://devnet.magicblock.app/",
+          }
+      ),
+      anchor.Wallet.local()
   );
   const ephemeralProgram = new Program(program.idl, providerEphemeralRollup);
 
@@ -23,43 +26,51 @@ describe("roll-dice-delegated (Obstacle Runner)", () => {
     program.programId
   )[0];
 
+  console.log("Base Layer Connection: ", provider.connection.rpcEndpoint);
+  console.log("Ephemeral Rollup Connection: ", providerEphemeralRollup.connection.rpcEndpoint);
+  console.log(`Current SOL Public Key: ${anchor.Wallet.local().publicKey}`)
+  console.log("Player PDA: ", playerPda.toString());
+
   before(async function () {
-    const balance = await provider.connection.getBalance(anchor.Wallet.local().publicKey);
-    console.log("Current balance is", balance / LAMPORTS_PER_SOL, " SOL");
-  });
+    const balance = await provider.connection.getBalance(anchor.Wallet.local().publicKey)
+    console.log('Current balance is', balance / LAMPORTS_PER_SOL, ' SOL','\n')
+  })
 
-  it("Initialize player!", async () => {
+  it("Initialized player!", async () => {
     const tx = await program.methods.initialize().rpc({ skipPreflight: true });
-    console.log("Initialize tx:", tx);
+    console.log("Your transaction signature", tx);
   });
 
-  it("Delegate!", async () => {
+  it("Delegate Roll Dice!", async () => {
     const remainingAccounts =
       providerEphemeralRollup.connection.rpcEndpoint.includes("localhost") ||
-        providerEphemeralRollup.connection.rpcEndpoint.includes("127.0.0.1")
-        ? [{ pubkey: new PublicKey("mAGicPQYBMvcYveUZA5F5UNNwyHvfYh5xkLS2Fr1mev"), isSigner: false, isWritable: false }]
+      providerEphemeralRollup.connection.rpcEndpoint.includes("127.0.0.1")
+        ? [
+            {
+              pubkey: new PublicKey("mAGicPQYBMvcYveUZA5F5UNNwyHvfYh5xkLS2Fr1mev"),
+              isSigner: false,
+              isWritable: false,
+            },
+          ]
         : [];
     const tx = await program.methods
       .delegate()
-      .accounts({ user: anchor.Wallet.local().publicKey })
+      .accounts({
+        user: anchor.Wallet.local().publicKey,
+      })
       .remainingAccounts(remainingAccounts)
       .rpc();
-    console.log("Delegate tx:", tx);
+    console.log("Your transaction signature", tx);
   });
 
-  it("Record game session!", async () => {
-    const tx = await ephemeralProgram.methods
-      .recordSession(5, new anchor.BN(250), new anchor.BN(60000), 42)
-      .accounts({
-        payer: anchor.Wallet.local().publicKey,
-        player: playerPda,
-      })
-      .rpc({ skipPreflight: true });
-    console.log("Record session tx:", tx);
+  it("Do Roll Dice Delegated!", async () => {
+    const tx = await ephemeralProgram.methods.rollDiceDelegated(0).rpc({ skipPreflight: true });
+    console.log("Your transaction signature", tx);
   });
 
-  it("Undelegate!", async () => {
+  it("Undelegate Roll Dice!", async () => {
     const tx = await ephemeralProgram.methods.undelegate().rpc({ skipPreflight: true });
-    console.log("Undelegate tx:", tx);
+    console.log("Your transaction signature", tx);
   });
+
 });

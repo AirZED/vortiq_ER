@@ -5,7 +5,7 @@ use ephemeral_rollups_sdk::ephem::commit_and_undelegate_accounts;
 
 declare_id!("DL3wz7fqLe1Dx8X1CHensGFs2qVKkr4F2FzC6UVf8MVw");
 
-pub const PLAYER_SEED: &[u8] = b"playerd2";
+pub const PLAYER_SEED: &[u8] = b"gamesess";
 
 #[ephemeral]
 #[program]
@@ -13,42 +13,45 @@ pub mod random_dice_delegated {
     use super::*;
 
     pub fn initialize(ctx: Context<Initialize>) -> Result<()> {
-        msg!(
-            "Initializing player account: {:?}",
-            ctx.accounts.player.key()
-        );
+        msg!("Initializing game session: {:?}", ctx.accounts.player.key());
         let player = &mut ctx.accounts.player;
         player.obstacles_killed = 0;
         player.score = 0;
         player.total_time_played_ms = 0;
-        player.movement_count = 0;
+        player.movements_count = 0;
         Ok(())
     }
 
-    /// Record a game session result - adds to lifetime totals
-    pub fn record_session(
-        ctx: Context<RecordSession>,
-        obstacles_killed: u32,
-        session_score: u64,
-        time_played_ms: u64,
-        movements: u32,
-    ) -> Result<()> {
+    /// Record an obstacle kill - sync after each kill
+    pub fn record_kill(ctx: Context<RecordKill>, score_delta: u32) -> Result<()> {
         let player = &mut ctx.accounts.player;
-        player.obstacles_killed = player.obstacles_killed.saturating_add(obstacles_killed);
-        player.score = player.score.saturating_add(session_score);
-        player.total_time_played_ms = player.total_time_played_ms.saturating_add(time_played_ms);
-        player.movement_count = player.movement_count.saturating_add(movements);
+        player.obstacles_killed = player.obstacles_killed.saturating_add(1);
+        player.score = player.score.saturating_add(score_delta);
         msg!(
-            "Session recorded: +{} kills, +{} score, +{}ms, +{} moves",
-            obstacles_killed,
-            session_score,
-            time_played_ms,
-            movements
+            "Kill recorded. Total: {}, Score: {}",
+            player.obstacles_killed,
+            player.score
         );
         Ok(())
     }
 
-    /// Delegate the player account to ephemeral rollup for fast on-chain updates
+    /// End game session - sync total time and movements at game over
+    pub fn end_session(
+        ctx: Context<EndSession>,
+        total_time_ms: u64,
+        movements_count: u32,
+    ) -> Result<()> {
+        let player = &mut ctx.accounts.player;
+        player.total_time_played_ms = total_time_ms;
+        player.movements_count = movements_count;
+        msg!(
+            "Session ended. Time: {}ms, Movements: {}",
+            player.total_time_played_ms,
+            player.movements_count
+        );
+        Ok(())
+    }
+
     pub fn delegate(ctx: Context<DelegateInput>) -> Result<()> {
         ctx.accounts.delegate_player(
             &ctx.accounts.user,
@@ -61,7 +64,6 @@ pub mod random_dice_delegated {
         Ok(())
     }
 
-    /// Undelegate - commits state back to base chain
     pub fn undelegate(ctx: Context<Undelegate>) -> Result<()> {
         commit_and_undelegate_accounts(
             &ctx.accounts.payer,
@@ -80,7 +82,7 @@ pub struct Initialize<'info> {
     #[account(
         init_if_needed,
         payer = payer,
-        space = 8 + 4 + 8 + 8 + 4,
+        space = 8 + 4 + 4 + 8 + 4,
         seeds = [PLAYER_SEED, payer.key().to_bytes().as_slice()],
         bump
     )]
@@ -89,7 +91,19 @@ pub struct Initialize<'info> {
 }
 
 #[derive(Accounts)]
-pub struct RecordSession<'info> {
+pub struct RecordKill<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [PLAYER_SEED, payer.key().to_bytes().as_slice()],
+        bump
+    )]
+    pub player: Account<'info, Player>,
+}
+
+#[derive(Accounts)]
+pub struct EndSession<'info> {
     #[account(mut)]
     pub payer: Signer<'info>,
     #[account(
@@ -121,7 +135,7 @@ pub struct Undelegate<'info> {
 #[account]
 pub struct Player {
     pub obstacles_killed: u32,
-    pub score: u64,
+    pub score: u32,
     pub total_time_played_ms: u64,
-    pub movement_count: u32,
+    pub movements_count: u32,
 }

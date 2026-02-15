@@ -1,15 +1,15 @@
-export type RollEntry = {
-    value: number | null
-    startTime: number
-    endTime: number | null
-    isPending: boolean
-    signature?: string
-  }
-  
-  export type CachedBlockhash = {
-    blockhash: string
-    lastValidBlockHeight: number
-    timestamp: number
-  }
-  
-  
+export type GameEntry = {
+  score: number
+  kills: number
+  timeMs: number
+  movements: number
+  signature?: string
+  isPending?: boolean
+}
+
+export type CachedBlockhash = {
+  blockhash: string
+  lastValidBlockHeight: number
+  timestamp: number
+}
+
